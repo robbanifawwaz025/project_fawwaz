@@ -14,6 +14,7 @@ import {
 import { getLocalDateString } from '../data/seedData';
 import { NavTab, Order, ProductionSchedule, Recipe } from '../types/bakery';
 import { HERO_BAKERY_IMAGE } from '../utils/cakeVisuals';
+import { formatOrderItemsDetail, getOrderItems } from '../utils/orderItems';
 import { detectScheduleConflicts, formatDateIndo } from '../utils/scheduling';
 import { calculateShoppingList } from '../utils/shopping';
 import { CakeThumbnail } from './CakeThumbnail';
@@ -386,20 +387,24 @@ export function DashboardView({
                 Menunggu Jadwal ({unscheduledOrders.length} pesanan)
               </p>
               <div className="space-y-2">
-                {unscheduledOrders.slice(0, 3).map((ord) => (
+                {unscheduledOrders.slice(0, 3).map((ord) => {
+                  const ordItems = getOrderItems(ord);
+                  return (
                   <div
                     key={ord.id}
                     className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <CakeThumbnail
-                        cakeName={ord.cakeName}
-                        category={ord.recipeId ? recipeCategoryById.get(ord.recipeId) : undefined}
-                        className="w-9 h-9 rounded-lg border border-amber-200"
+                        cakeName={ordItems[0]?.cakeName ?? ord.cakeName}
+                        category={ordItems[0]?.recipeId ? recipeCategoryById.get(ordItems[0].recipeId) : undefined}
+                        className="w-9 h-9 rounded-lg border border-amber-200 shrink-0"
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-stone-900 truncate">
-                          {ord.cakeName} ({ord.quantity} pcs)
+                          {ordItems.length > 1
+                            ? formatOrderItemsDetail(ordItems)
+                            : `${ord.cakeName} (${ord.quantity} pcs)`}
                         </p>
                         <p className="text-[11px] text-stone-600 truncate">
                           {ord.customerName} · Serah {formatDateIndo(ord.deliveryDate)}
@@ -415,7 +420,8 @@ export function DashboardView({
                       <span>Jadwalkan</span>
                     </button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

@@ -12,6 +12,7 @@ import {
 import { getLocalDateString } from '../data/seedData';
 import { Order, Recipe } from '../types/bakery';
 import { formatDateIndo } from '../utils/scheduling';
+import { formatOrderItemsDetail, getOrderItems } from '../utils/orderItems';
 import { calculateShoppingList, formatAmount } from '../utils/shopping';
 import { CakeThumbnail } from './CakeThumbnail';
 
@@ -112,7 +113,7 @@ export function ShoppingListView({
     <div className="space-y-5">
       {/* Period Selector & Order Picker (UC-05 Main Flow 2-3) */}
       <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-1 p-1 bg-stone-100 rounded-lg w-full sm:w-fit overflow-x-auto">
             {[
               { id: 'active', label: 'Semua Pesanan Aktif' },
@@ -152,7 +153,7 @@ export function ShoppingListView({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 disabled:opacity-40 rounded-lg cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Centang</span>
+              <span>Atur Ulang Centang</span>
             </button>
           </div>
         </div>
@@ -168,7 +169,8 @@ export function ShoppingListView({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {activeOrders.map((ord) => {
                   const isChecked = manualSelectedIds.includes(ord.id);
-                  const linkedRecipe = recipes.find((r) => r.id === ord.recipeId);
+                  const ordItems = getOrderItems(ord);
+                  const linkedRecipe = recipes.find((r) => r.id === ordItems[0]?.recipeId);
                   return (
                     <label
                       key={ord.id}
@@ -185,13 +187,15 @@ export function ShoppingListView({
                         className="w-4 h-4 rounded border-stone-300 text-emerald-700 focus:ring-emerald-700 shrink-0"
                       />
                       <CakeThumbnail
-                        cakeName={ord.cakeName}
+                        cakeName={ordItems[0]?.cakeName ?? ord.cakeName}
                         category={linkedRecipe?.category}
-                        className="w-8 h-8 rounded-md border border-stone-200"
+                        className="w-8 h-8 rounded-md border border-stone-200 shrink-0"
                       />
                       <div className="min-w-0">
                         <div className="font-semibold text-stone-900 truncate">
-                          {ord.cakeName} ({ord.quantity} pcs)
+                          {ordItems.length > 1
+                            ? formatOrderItemsDetail(ordItems)
+                            : `${ord.cakeName} (${ord.quantity} pcs)`}
                         </div>
                         <div className="text-stone-500 truncate">
                           {ord.customerName} · {formatDateIndo(ord.deliveryDate)}

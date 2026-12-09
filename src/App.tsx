@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { DashboardView } from './components/DashboardView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -32,6 +32,10 @@ function BakeryApp() {
   } = useBakeryStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>('ringkasan');
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeTab]);
 
   // Order Modal State
   const [orderModalOpen, setOrderModalOpen] = useState(false);

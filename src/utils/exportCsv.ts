@@ -1,5 +1,6 @@
 import { getLocalDateString } from '../data/seedData';
 import { Order, ProductionSchedule } from '../types/bakery';
+import { formatOrderItemsDetail, getOrderItems } from './orderItems';
 
 function escapeCsvCell(raw: string | number | undefined): string {
   const str = String(raw ?? '');
@@ -40,12 +41,17 @@ export function exportOrdersToCsv(
     const scheduleText = sch
       ? `${sch.date} ${sch.startTime}-${sch.endTime}`
       : 'Belum dijadwalkan';
+    const orderItems = getOrderItems(order);
+    const cakeText =
+      orderItems.length > 1
+        ? formatOrderItemsDetail(orderItems)
+        : orderItems[0]?.cakeName ?? order.cakeName;
 
     return [
       index + 1,
       order.customerName,
       order.source,
-      order.cakeName,
+      cakeText,
       order.quantity,
       order.deliveryDate,
       order.deliveryTime,

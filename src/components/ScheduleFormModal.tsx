@@ -3,15 +3,16 @@ import { AlertTriangle, CheckCircle2, Clock, Sparkles, X } from 'lucide-react';
 import { getLocalDateString } from '../data/seedData';
 import { Order, ProductionSchedule, Recipe } from '../types/bakery';
 import {
-  computeStepIntervals,
+  computeOrderStepIntervals,
   detectScheduleConflicts,
   formatDateIndo,
   formatDuration,
-  getRecipeTotalMinutes,
+  getOrderTotalMinutes,
   minutesToTime,
   suggestNextAvailableSlot,
   timeToMinutes,
 } from '../utils/scheduling';
+import { formatOrderItemsDetail, getOrderItems } from '../utils/orderItems';
 
 interface ScheduleFormModalProps {
   isOpen: boolean;
@@ -67,8 +68,7 @@ export function ScheduleFormModal({
       const defaultOrderId = targetOrder?.id ?? '';
       const defaultDate = targetOrder?.deliveryDate ?? getLocalDateString(0);
       const defaultStart = '07:00';
-      const recipe = recipes.find((r) => r.id === targetOrder?.recipeId);
-      const totalMin = getRecipeTotalMinutes(recipe);
+      const totalMin = getOrderTotalMinutes(targetOrder, recipes);
 
       setOrderId(defaultOrderId);
       setDate(defaultDate);
@@ -84,21 +84,25 @@ export function ScheduleFormModal({
     [orders, orderId]
   );
 
-  const selectedRecipe = useMemo(
-    () => recipes.find((r) => r.id === selectedOrder?.recipeId),
-    [recipes, selectedOrder]
+  const selectedOrderItems = useMemo(
+    () => (selectedOrder ? getOrderItems(selectedOrder) : []),
+    [selectedOrder]
+  );
+
+  const totalOrderMinutes = useMemo(
+    () => getOrderTotalMinutes(selectedOrder, recipes),
+    [selectedOrder, recipes]
   );
 
   // Auto-recompute target selesai when startTime or order changes unless manually edited
   useEffect(() => {
     if (!isOpen || manualEndTime) return;
-    const totalMin = getRecipeTotalMinutes(selectedRecipe);
-    setEndTime(minutesToTime(timeToMinutes(startTime) + totalMin));
-  }, [isOpen, startTime, selectedRecipe, manualEndTime]);
+    setEndTime(minutesToTime(timeToMinutes(startTime) + totalOrderMinutes));
+  }, [isOpen, startTime, totalOrderMinutes, manualEndTime]);
 
   const stepIntervals = useMemo(
-    () => computeStepIntervals(startTime, selectedRecipe),
-    [startTime, selectedRecipe]
+    () => computeOrderStepIntervals(startTime, selectedOrder, recipes),
+    [startTime, selectedOrder, recipes]
   );
 
   const conflicts = useMemo(() => {
@@ -202,11 +206,18 @@ export function ScheduleFormModal({
                   }}
                   className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-rose-700 focus:ring-2 focus:ring-rose-700/20 disabled:bg-stone-100"
                 >
-                  {selectableOrders.map((ord) => (
-                    <option key={ord.id} value={ord.id}>
-                      {ord.cakeName} ({ord.quantity} pcs) — {ord.customerName} (Serah: {formatDateIndo(ord.deliveryDate)} {ord.deliveryTime})
-                    </option>
-                  ))}
+                  {selectableOrders.map((ord) => {
+                    const items = getOrderItems(ord);
+                    const label =
+                      items.length > 1
+                        ? `${formatOrderItemsDetail(items)} (Total ${ord.quantity} pcs)`
+                        : `${ord.cakeName} (${ord.quantity} pcs)`;
+                    return (
+                      <option key={ord.id} value={ord.id}>
+                        {label} — {ord.customerName} (Serah: {formatDateIndo(ord.deliveryDate)} {ord.deliveryTime})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -320,10 +331,14 @@ export function ScheduleFormModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs text-stone-600">
                   <span className="font-semibold text-stone-800">
-                    Rincian Tahap Pembuatan ({selectedRecipe ? selectedRecipe.name : 'Estimasi Umum'})
+                    Rincian Tahap Pembuatan (
+                    {selectedOrderItems.length > 1
+                      ? `${selectedOrderItems.length} jenis kue`
+                      : selectedOrder?.cakeName ?? 'Estimasi Umum'}
+                    )
                   </span>
                   <span className="font-mono tabular-nums">
-                    Total {formatDuration(getRecipeTotalMinutes(selectedRecipe))}
+                    Total {formatDuration(totalOrderMinutes)}
                   </span>
                 </div>
                 <div className="border border-stone-200 rounded-lg divide-y divide-stone-100">

@@ -1,4 +1,5 @@
 import { Order, ProductionSchedule, Recipe, RecipeStep } from '../types/bakery';
+import { findRecipeForItem, getOrderItems } from './orderItems';
 
 export function timeToMinutes(time: string): number {
   const [h, m] = time.split(':').map(Number);
@@ -23,6 +24,15 @@ export function formatDuration(minutes: number): string {
 export function getRecipeTotalMinutes(recipe?: Recipe): number {
   if (!recipe || recipe.steps.length === 0) return 60;
   return recipe.steps.reduce((sum, step) => sum + step.durationMinutes, 0);
+}
+
+export function getOrderTotalMinutes(order: Order | undefined, recipes: Recipe[]): number {
+  if (!order) return 60;
+  const orderItems = getOrderItems(order);
+  return orderItems.reduce((sum, item) => {
+    const recipe = findRecipeForItem(item, recipes);
+    return sum + getRecipeTotalMinutes(recipe);
+  }, 0);
 }
 
 export function formatDateIndo(dateStr: string): string {
@@ -86,6 +96,72 @@ export function computeStepIntervals(
   });
 }
 
+export function computeOrderStepIntervals(
+  startTime: string,
+  order: Order | undefined,
+  recipes: Recipe[],
+  fallbackDurationMinutes = 60
+): StepInterval[] {
+  if (!order) {
+    return computeStepIntervals(startTime, undefined, fallbackDurationMinutes);
+  }
+  const orderItems = getOrderItems(order);
+  if (orderItems.length === 1) {
+    const recipe = findRecipeForItem(orderItems[0], recipes);
+    return computeStepIntervals(startTime, recipe, fallbackDurationMinutes);
+  }
+
+  let cursor = timeToMinutes(startTime);
+  const intervals: StepInterval[] = [];
+  let seq = 1;
+
+  for (const item of orderItems) {
+    const recipe = findRecipeForItem(item, recipes);
+    if (!recipe || recipe.steps.length === 0) {
+      const dur = 60;
+      const startMin = cursor;
+      const endMin = cursor + dur;
+      cursor = endMin;
+      intervals.push({
+        step: {
+          id: `${item.id}-default`,
+          order: seq++,
+          title: `[${item.cakeName}] Produksi kue`,
+          instruction: 'Resep belum memiliki rincian tahap.',
+          durationMinutes: dur,
+          cannotMultitask: false,
+        },
+        startMin,
+        endMin,
+        startTime: minutesToTime(startMin),
+        endTime: minutesToTime(endMin),
+      });
+      continue;
+    }
+
+    const sorted = [...recipe.steps].sort((a, b) => a.order - b.order);
+    for (const step of sorted) {
+      const startMin = cursor;
+      const endMin = cursor + step.durationMinutes;
+      cursor = endMin;
+      intervals.push({
+        step: {
+          ...step,
+          id: `${item.id}-${step.id}`,
+          order: seq++,
+          title: `[${item.cakeName}] ${step.title}`,
+        },
+        startMin,
+        endMin,
+        startTime: minutesToTime(startMin),
+        endTime: minutesToTime(endMin),
+      });
+    }
+  }
+
+  return intervals;
+}
+
 export interface ScheduleConflict {
   otherSchedule: ProductionSchedule;
   otherOrder: Order;
@@ -108,8 +184,7 @@ export function detectScheduleConflicts(params: {
   const targetOrder = orders.find((o) => o.id === orderId);
   if (!targetOrder) return [];
 
-  const targetRecipe = recipes.find((r) => r.id === targetOrder.recipeId);
-  const proposedSteps = computeStepIntervals(startTime, targetRecipe);
+  const proposedSteps = computeOrderStepIntervals(startTime, targetOrder, recipes);
 
   const sameDaySchedules = schedules.filter(
     (s) => s.date === date && s.id !== editingScheduleId && s.orderId !== orderId
@@ -120,9 +195,8 @@ export function detectScheduleConflicts(params: {
   for (const otherSch of sameDaySchedules) {
     const otherOrder = orders.find((o) => o.id === otherSch.orderId);
     if (!otherOrder || otherOrder.status === 'Selesai') continue;
-    const otherRecipe = recipes.find((r) => r.id === otherOrder.recipeId);
     const otherDuration = Math.max(15, timeToMinutes(otherSch.endTime) - timeToMinutes(otherSch.startTime));
-    const otherSteps = computeStepIntervals(otherSch.startTime, otherRecipe, otherDuration);
+    const otherSteps = computeOrderStepIntervals(otherSch.startTime, otherOrder, recipes, otherDuration);
 
     for (const pStep of proposedSteps) {
       if (!pStep.step.cannotMultitask) continue;

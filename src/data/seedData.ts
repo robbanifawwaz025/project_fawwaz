@@ -278,6 +278,9 @@ export function createInitialOrders(): Order[] {
       customerName: 'Warung Mpok Lilis (Titipan)',
       contactOrNote: 'Titipan rutin pagi, bayar sore hari setelah terjual',
       source: 'Titipan Warung',
+      items: [
+        { id: 'item-ord-1-1', recipeId: 'resep-pie-susu', cakeName: 'Pie Susu', quantity: 30 },
+      ],
       recipeId: 'resep-pie-susu',
       cakeName: 'Pie Susu',
       quantity: 30,
@@ -291,6 +294,9 @@ export function createInitialOrders(): Order[] {
       customerName: 'Ibu Sari Rahayu',
       contactOrNote: 'Pesan lewat WA untuk arisan RT, diambil sendiri ke rumah',
       source: 'WhatsApp',
+      items: [
+        { id: 'item-ord-2-1', recipeId: 'resep-kue-sus', cakeName: 'Kue Sus', quantity: 25 },
+      ],
       recipeId: 'resep-kue-sus',
       cakeName: 'Kue Sus',
       quantity: 25,
@@ -304,6 +310,9 @@ export function createInitialOrders(): Order[] {
       customerName: 'Bapak Hendra',
       contactOrNote: 'Datang langsung ke rumah, minta pastel hangat untuk rapat kantor',
       source: 'Datang Langsung',
+      items: [
+        { id: 'item-ord-3-1', recipeId: 'resep-pastel', cakeName: 'Pastel Renyah', quantity: 30 },
+      ],
       recipeId: 'resep-pastel',
       cakeName: 'Pastel Renyah',
       quantity: 30,
@@ -317,6 +326,9 @@ export function createInitialOrders(): Order[] {
       customerName: 'Ibu Maya Puspita',
       contactOrNote: 'Pesan lewat WA, menu lama sudah jarang dibuat',
       source: 'WhatsApp',
+      items: [
+        { id: 'item-ord-4-1', recipeId: 'resep-kue-lumpur', cakeName: 'Kue Lumpur Kentang', quantity: 20 },
+      ],
       recipeId: 'resep-kue-lumpur',
       cakeName: 'Kue Lumpur Kentang',
       quantity: 20,
@@ -328,11 +340,15 @@ export function createInitialOrders(): Order[] {
     {
       id: 'ord-5',
       customerName: 'Mbak Rina (Pengajian)',
-      contactOrNote: 'Pesan lewat WA untuk besok siang, diantar sendiri',
+      contactOrNote: 'Pesan lewat WA untuk besok siang (2 jenis kue), diantar sendiri',
       source: 'WhatsApp',
+      items: [
+        { id: 'item-ord-5-1', recipeId: 'resep-bolu-tape', cakeName: 'Bolu Tape Keju', quantity: 16 },
+        { id: 'item-ord-5-2', recipeId: 'resep-pastel', cakeName: 'Pastel Renyah', quantity: 20 },
+      ],
       recipeId: 'resep-bolu-tape',
-      cakeName: 'Bolu Tape Keju',
-      quantity: 32,
+      cakeName: 'Bolu Tape Keju, Pastel Renyah',
+      quantity: 36,
       deliveryDate: tomorrow,
       deliveryTime: '12:00',
       status: 'Menunggu',

@@ -31,11 +31,20 @@ export interface Recipe {
   updatedAt: string;
 }
 
+export interface OrderItem {
+  id: string;
+  recipeId?: string;
+  cakeName: string;
+  quantity: number;
+}
+
 export interface Order {
   id: string;
   customerName: string;
   contactOrNote?: string;
   source: OrderSource;
+  items: OrderItem[];
+  // Summary / backward-compatible fields derived from items
   recipeId?: string;
   cakeName: string;
   quantity: number;

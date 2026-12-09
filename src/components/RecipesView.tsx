@@ -317,7 +317,7 @@ export function RecipesView({
                         onClick={() => setPortionCalcPcs(activeDetailRecipe.yieldPcs)}
                         className="text-rose-700 hover:underline cursor-pointer ml-1"
                       >
-                        Reset ({activeDetailRecipe.yieldPcs})
+                        Atur Ulang ({activeDetailRecipe.yieldPcs})
                       </button>
                     )}
                   </div>

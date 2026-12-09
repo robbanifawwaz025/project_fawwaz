@@ -5,7 +5,8 @@ import {
   getLocalDateString,
   INITIAL_RECIPES,
 } from '../data/seedData';
-import { Order, OrderStatus, ProductionSchedule, Recipe } from '../types/bakery';
+import { Order, OrderItem, OrderStatus, ProductionSchedule, Recipe } from '../types/bakery';
+import { getOrderItems, summarizeOrderItems } from '../utils/orderItems';
 
 const STORAGE_KEY = 'dapur_bu_ratna_state_v1';
 
@@ -29,6 +30,23 @@ function createSeedState(): BakeryStorageState {
   };
 }
 
+function normalizeOrder(raw: Order): Order {
+  const items = getOrderItems(raw).map((item, idx) => ({
+    id: sanitizeId(item.id || `item-${raw.id}-${idx + 1}`),
+    recipeId: item.recipeId?.trim() ? item.recipeId.trim().slice(0, 128) : undefined,
+    cakeName: (item.cakeName || '').trim().slice(0, 120) || 'Pesanan Kue',
+    quantity: Math.min(100000, Math.max(1, Math.round(Number(item.quantity) || 1))),
+  }));
+  const summary = summarizeOrderItems(items);
+  return {
+    ...raw,
+    items,
+    recipeId: summary.recipeId,
+    cakeName: summary.cakeName,
+    quantity: summary.quantity,
+  };
+}
+
 function loadInitialState(): BakeryStorageState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -37,7 +55,9 @@ function loadInitialState(): BakeryStorageState {
     }
     const parsed = JSON.parse(raw) as Partial<BakeryStorageState>;
     return {
-      orders: Array.isArray(parsed.orders) ? parsed.orders : createInitialOrders(),
+      orders: Array.isArray(parsed.orders)
+        ? parsed.orders.map(normalizeOrder)
+        : createInitialOrders(),
       recipes: Array.isArray(parsed.recipes) ? parsed.recipes : INITIAL_RECIPES,
       schedules: Array.isArray(parsed.schedules) ? parsed.schedules : createInitialSchedules(),
       checkedIngredients:
@@ -61,18 +81,38 @@ export function useBakeryStore() {
     }
   }, [state]);
 
+  const sanitizeItems = (rawItems: OrderItem[] | undefined, fallback: { recipeId?: string; cakeName: string; quantity: number }): OrderItem[] => {
+    const source = Array.isArray(rawItems) && rawItems.length > 0
+      ? rawItems
+      : [{ id: `item-${Date.now()}-0`, ...fallback }];
+    return source.slice(0, 30).map((item, idx) => ({
+      id: sanitizeId(item.id || `item-${Date.now()}-${idx}`),
+      recipeId: item.recipeId?.trim() ? item.recipeId.trim().slice(0, 128) : undefined,
+      cakeName: item.cakeName.trim().slice(0, 120),
+      quantity: Math.min(100000, Math.max(1, Math.round(item.quantity))),
+    }));
+  };
+
   const addOrder = useCallback((input: Omit<Order, 'id' | 'createdAt'>) => {
+    const items = sanitizeItems(input.items, {
+      recipeId: input.recipeId,
+      cakeName: input.cakeName,
+      quantity: input.quantity,
+    });
+    const summary = summarizeOrderItems(items);
+
     const newOrder: Order = {
       id: sanitizeId(`ord-${Date.now()}`),
       customerName: input.customerName.trim().slice(0, 120),
       source: input.source,
-      cakeName: input.cakeName.trim().slice(0, 120),
-      quantity: Math.min(100000, Math.max(1, Math.round(input.quantity))),
+      items,
+      cakeName: summary.cakeName,
+      quantity: summary.quantity,
       deliveryDate: input.deliveryDate.slice(0, 10),
       deliveryTime: input.deliveryTime.slice(0, 5),
       status: input.status,
       contactOrNote: input.contactOrNote?.trim() ? input.contactOrNote.trim().slice(0, 500) : undefined,
-      recipeId: input.recipeId?.trim() ? input.recipeId.trim().slice(0, 128) : undefined,
+      recipeId: summary.recipeId,
       createdAt: getLocalDateString(0),
     };
 
@@ -83,6 +123,13 @@ export function useBakeryStore() {
   }, []);
 
   const updateOrder = useCallback((id: string, updates: Omit<Order, 'id' | 'createdAt'>) => {
+    const items = sanitizeItems(updates.items, {
+      recipeId: updates.recipeId,
+      cakeName: updates.cakeName,
+      quantity: updates.quantity,
+    });
+    const summary = summarizeOrderItems(items);
+
     setState((prev) => ({
       ...prev,
       orders: prev.orders.map((ord) =>
@@ -91,17 +138,16 @@ export function useBakeryStore() {
               ...ord,
               customerName: updates.customerName.trim().slice(0, 120),
               source: updates.source,
-              cakeName: updates.cakeName.trim().slice(0, 120),
-              quantity: Math.min(100000, Math.max(1, Math.round(updates.quantity))),
+              items,
+              cakeName: summary.cakeName,
+              quantity: summary.quantity,
               deliveryDate: updates.deliveryDate.slice(0, 10),
               deliveryTime: updates.deliveryTime.slice(0, 5),
               status: updates.status,
               contactOrNote: updates.contactOrNote?.trim()
                 ? updates.contactOrNote.trim().slice(0, 500)
                 : undefined,
-              recipeId: updates.recipeId?.trim()
-                ? updates.recipeId.trim().slice(0, 128)
-                : undefined,
+              recipeId: summary.recipeId,
             }
           : ord
       ),
@@ -153,13 +199,27 @@ export function useBakeryStore() {
     setState((prev) => ({
       ...prev,
       recipes: [newRecipe, ...prev.recipes],
-      orders: prev.orders.map((ord) =>
-        !ord.recipeId &&
-        ord.status !== 'Selesai' &&
-        ord.cakeName.trim().toLowerCase() === normalizedName
-          ? { ...ord, recipeId }
-          : ord
-      ),
+      orders: prev.orders.map((ord) => {
+        if (ord.status === 'Selesai') return ord;
+        const currentItems = getOrderItems(ord);
+        let changed = false;
+        const updatedItems = currentItems.map((item) => {
+          if (!item.recipeId && item.cakeName.trim().toLowerCase() === normalizedName) {
+            changed = true;
+            return { ...item, recipeId };
+          }
+          return item;
+        });
+        if (!changed) return ord;
+        const summary = summarizeOrderItems(updatedItems);
+        return {
+          ...ord,
+          items: updatedItems,
+          recipeId: summary.recipeId,
+          cakeName: summary.cakeName,
+          quantity: summary.quantity,
+        };
+      }),
     }));
   }, []);
 

@@ -13,11 +13,12 @@ import {
 import { getLocalDateString } from '../data/seedData';
 import { Order, OrderStatus, ProductionSchedule, Recipe } from '../types/bakery';
 import {
-  computeStepIntervals,
+  computeOrderStepIntervals,
   detectScheduleConflicts,
   formatDateIndo,
   timeToMinutes,
 } from '../utils/scheduling';
+import { formatOrderItemsDetail, getOrderItems } from '../utils/orderItems';
 import { CakeThumbnail } from './CakeThumbnail';
 
 interface ScheduleViewProps {
@@ -41,6 +42,7 @@ export function ScheduleView({
   const tomorrow = getLocalDateString(1);
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'tomorrow' | 'custom'>('all');
   const [customDate, setCustomDate] = useState(today);
+  const [confirmFinishOrder, setConfirmFinishOrder] = useState<Order | null>(null);
 
   const scheduledOrderIds = useMemo(
     () => new Set(schedules.map((s) => s.orderId)),
@@ -114,7 +116,8 @@ export function ScheduleView({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {unscheduledOrders.map((order) => {
-              const linkedRecipe = recipes.find((r) => r.id === order.recipeId);
+              const orderItems = getOrderItems(order);
+              const linkedRecipe = recipes.find((r) => r.id === orderItems[0]?.recipeId);
               return (
                 <div
                   key={order.id}
@@ -122,14 +125,22 @@ export function ScheduleView({
                 >
                   <div className="flex items-start gap-3">
                     <CakeThumbnail
-                      cakeName={order.cakeName}
+                      cakeName={orderItems[0]?.cakeName ?? order.cakeName}
                       category={linkedRecipe?.category}
-                      className="w-11 h-11 rounded-lg border border-amber-200"
+                      className="w-11 h-11 rounded-lg border border-amber-200 shrink-0"
                     />
                     <div className="min-w-0">
                       <span className="text-sm font-semibold text-stone-900 block">
-                        {order.cakeName} · <span className="font-mono tabular-nums">{order.quantity} pcs</span>
+                        {orderItems.length > 1
+                          ? `${orderItems.length} jenis kue`
+                          : orderItems[0]?.cakeName ?? order.cakeName}{' '}
+                        · <span className="font-mono tabular-nums">{order.quantity} pcs</span>
                       </span>
+                      {orderItems.length > 1 && (
+                        <p className="text-xs text-stone-700 mt-0.5 leading-snug">
+                          {formatOrderItemsDetail(orderItems)}
+                        </p>
+                      )}
                       <p className="text-xs text-stone-600 mt-0.5 truncate">{order.customerName}</p>
                       <p className="text-xs text-stone-500 mt-0.5 tabular-nums">
                         Target serah: {formatDateIndo(order.deliveryDate)} · {order.deliveryTime}
@@ -242,10 +253,10 @@ export function ScheduleView({
                   </div>
 
                   {/* Desktop Visual Timeline Axis */}
-                  <div className="hidden md:block px-5 pt-4 pb-2 border-b border-stone-100">
+                  <div className="hidden lg:block px-5 pt-4 pb-2 border-b border-stone-100">
                     <div className="grid grid-cols-12 gap-4 items-center text-[11px] font-mono tabular-nums text-stone-400">
-                      <div className="col-span-3">Pesanan</div>
-                      <div className="col-span-9 relative h-5">
+                      <div className="col-span-4 xl:col-span-3">Pesanan</div>
+                      <div className="col-span-8 xl:col-span-9 relative h-5">
                         {hourMarks.map((m) => {
                           const leftPct = ((m - axisStart) / totalAxisSpan) * 100;
                           const label = `${String(Math.floor(m / 60)).padStart(2, '0')}:00`;
@@ -268,10 +279,12 @@ export function ScheduleView({
                     {daySchedules.map((sch) => {
                       const order = orders.find((o) => o.id === sch.orderId);
                       if (!order) return null;
-                      const recipe = recipes.find((r) => r.id === order.recipeId);
-                      const steps = computeStepIntervals(
+                      const orderItems = getOrderItems(order);
+                      const recipe = recipes.find((r) => r.id === orderItems[0]?.recipeId);
+                      const steps = computeOrderStepIntervals(
                         sch.startTime,
-                        recipe,
+                        order,
+                        recipes,
                         Math.max(15, timeToMinutes(sch.endTime) - timeToMinutes(sch.startTime))
                       );
                       const rowConflicts = detectScheduleConflicts({
@@ -286,36 +299,38 @@ export function ScheduleView({
 
                       return (
                         <div key={sch.id} className="p-4 md:px-5 md:py-4 space-y-3">
-                          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                            <div className="md:col-span-3 flex items-start gap-3">
+                          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                            <div className="lg:col-span-4 xl:col-span-3 flex items-start gap-3 min-w-0">
                               <CakeThumbnail
-                                cakeName={order.cakeName}
+                                cakeName={orderItems[0]?.cakeName ?? order.cakeName}
                                 category={recipe?.category}
-                                className="w-10 h-10 rounded-lg border border-stone-200 mt-0.5"
+                                className="w-10 h-10 rounded-lg border border-stone-200 mt-0.5 shrink-0"
                               />
                               <div className="min-w-0 space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-sm font-semibold text-stone-900">
-                                    {order.cakeName}
+                                    {orderItems.length > 1
+                                      ? formatOrderItemsDetail(orderItems)
+                                      : order.cakeName}
                                   </span>
                                   <span className="text-xs font-mono tabular-nums text-stone-500">
                                     {order.quantity} pcs
                                   </span>
                                 </div>
                                 <p className="text-xs text-stone-600 truncate">{order.customerName}</p>
-                                <p className="text-xs font-mono tabular-nums text-stone-500 flex items-center gap-1">
-                                  <Clock className="w-3 h-3 text-indigo-600" />
-                                  <span>
+                                <p className="text-xs font-mono tabular-nums text-stone-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                    <Clock className="w-3 h-3 text-indigo-600 shrink-0" />
                                     {sch.startTime}–{sch.endTime}
                                   </span>
-                                  <span className="text-stone-300">·</span>
-                                  <span>Antar {order.deliveryTime}</span>
+                                  <span className="text-stone-300" aria-hidden="true">·</span>
+                                  <span className="whitespace-nowrap">Antar {order.deliveryTime}</span>
                                 </p>
                               </div>
                             </div>
 
                             {/* Visual Step Bar Track */}
-                            <div className="md:col-span-9 space-y-2">
+                            <div className="lg:col-span-8 xl:col-span-9 min-w-0 space-y-2">
                               <div className="hidden md:block relative h-9 bg-stone-100 rounded-lg overflow-hidden border border-stone-200">
                                 {steps.map((st) => {
                                   const leftPct = Math.max(
@@ -389,7 +404,7 @@ export function ScheduleView({
                               {order.status !== 'Selesai' && (
                                 <button
                                   type="button"
-                                  onClick={() => onUpdateOrderStatus(order.id, 'Selesai')}
+                                  onClick={() => setConfirmFinishOrder(order)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -424,6 +439,41 @@ export function ScheduleView({
           </div>
         )}
       </section>
+
+      {confirmFinishOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white w-full max-w-sm rounded-xl border border-stone-200 p-5 space-y-4">
+            <h3 className="text-base font-semibold text-stone-900">Tandai Pesanan Selesai?</h3>
+            <p className="text-sm text-stone-600">
+              Pesanan <span className="font-semibold text-stone-900">{confirmFinishOrder.cakeName}</span> ({confirmFinishOrder.quantity} pcs) milik{' '}
+              <span className="font-semibold text-stone-900">{confirmFinishOrder.customerName}</span> akan ditandai selesai.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmFinishOrder(null)}
+                className="px-4 py-2 text-sm font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateOrderStatus(confirmFinishOrder.id, 'Selesai');
+                  setConfirmFinishOrder(null);
+                }}
+                className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+              >
+                Ya, Tandai Selesai
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

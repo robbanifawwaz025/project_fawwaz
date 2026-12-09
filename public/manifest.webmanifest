@@ -1,0 +1,33 @@
+{
+  "name": "Dapur Bu Ratna — Manajemen Pesanan & Produksi Kue",
+  "short_name": "Dapur Bu Ratna",
+  "description": "Aplikasi pencatatan pesanan, buku resep digital, penjadwalan produksi anti-bentrok, dan rekap belanja bahan baku Dapur Bu Ratna.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fafaf9",
+  "theme_color": "#be123c",
+  "lang": "id",
+  "categories": ["business", "food", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

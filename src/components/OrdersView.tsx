@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Order, OrderSource, OrderStatus, ProductionSchedule, Recipe } from '../types/bakery';
 import { exportOrdersToCsv } from '../utils/exportCsv';
+import { findRecipeForItem, getOrderItems } from '../utils/orderItems';
 import { formatDateIndo } from '../utils/scheduling';
 import { CakeThumbnail } from './CakeThumbnail';
 
@@ -54,6 +55,7 @@ export function OrdersView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('Semua');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [confirmDeleteOrder, setConfirmDeleteOrder] = useState<Order | null>(null);
+  const [confirmFinishOrder, setConfirmFinishOrder] = useState<Order | null>(null);
 
   const scheduleByOrderId = useMemo(() => {
     const map = new Map<string, ProductionSchedule>();
@@ -72,6 +74,7 @@ export function OrdersView({
         return (
           order.customerName.toLowerCase().includes(q) ||
           order.cakeName.toLowerCase().includes(q) ||
+          getOrderItems(order).some((item) => item.cakeName.toLowerCase().includes(q)) ||
           (order.contactOrNote ?? '').toLowerCase().includes(q)
         );
       })
@@ -179,7 +182,8 @@ export function OrdersView({
         <>
           {/* Desktop Table View */}
           <div className="hidden md:block bg-white border border-stone-200 rounded-xl overflow-hidden">
-            <table className="w-full text-left border-collapse">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-stone-200 bg-stone-50/90 text-xs font-semibold text-stone-600">
                   <th className="py-3 px-4">Pelanggan & Sumber</th>
@@ -194,7 +198,8 @@ export function OrdersView({
               <tbody className="divide-y divide-stone-200 text-sm">
                 {filteredOrders.map((order) => {
                   const sch = scheduleByOrderId.get(order.id);
-                  const linkedRecipe = recipes.find((r) => r.id === order.recipeId);
+                  const orderItems = getOrderItems(order);
+                  const primaryRecipe = findRecipeForItem(orderItems[0], recipes);
                   return (
                     <tr key={order.id} className="hover:bg-rose-50/25 transition-colors">
                       <td className="py-3.5 px-4 align-top">
@@ -213,16 +218,37 @@ export function OrdersView({
                         </div>
                       </td>
                       <td className="py-3.5 px-4 align-top">
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-start gap-3">
                           <CakeThumbnail
-                            cakeName={order.cakeName}
-                            category={linkedRecipe?.category}
-                            className="w-9 h-9 rounded-lg border border-stone-200"
+                            cakeName={orderItems[0]?.cakeName ?? order.cakeName}
+                            category={primaryRecipe?.category}
+                            className="w-9 h-9 rounded-lg border border-stone-200 shrink-0 mt-0.5"
                           />
-                          <div>
-                            <div className="font-medium text-stone-900">{order.cakeName}</div>
-                            {!linkedRecipe && (
-                              <span className="text-xs text-amber-700">Resep belum tersedia</span>
+                          <div className="space-y-1 min-w-0">
+                            {orderItems.length === 1 ? (
+                              <>
+                                <div className="font-medium text-stone-900">{orderItems[0].cakeName}</div>
+                                {!primaryRecipe && (
+                                  <span className="text-xs text-amber-700">Resep belum tersedia</span>
+                                )}
+                              </>
+                            ) : (
+                              orderItems.map((item) => {
+                                const rec = findRecipeForItem(item, recipes);
+                                return (
+                                  <div key={item.id} className="leading-snug">
+                                    <span className="font-medium text-stone-900">{item.cakeName}</span>{' '}
+                                    <span className="text-xs font-mono tabular-nums text-stone-500">
+                                      ({item.quantity} pcs)
+                                    </span>
+                                    {!rec && (
+                                      <span className="ml-1.5 text-[11px] text-amber-700">
+                                        · Resep belum ada
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })
                             )}
                           </div>
                         </div>
@@ -246,6 +272,8 @@ export function OrdersView({
                               {formatDateIndo(sch.date)} · {sch.startTime}–{sch.endTime}
                             </div>
                           </div>
+                        ) : order.status === 'Selesai' ? (
+                          <span className="text-xs text-stone-400">Tidak dijadwalkan</span>
                         ) : (
                           <button
                             type="button"
@@ -262,7 +290,14 @@ export function OrdersView({
                           aria-label={`Ubah status ${order.customerName}`}
                           value={order.status}
                           disabled={order.status === 'Selesai'}
-                          onChange={(e) => onChangeStatus(order.id, e.target.value as OrderStatus)}
+                          onChange={(e) => {
+                            const nextStatus = e.target.value as OrderStatus;
+                            if (nextStatus === 'Selesai') {
+                              setConfirmFinishOrder(order);
+                            } else {
+                              onChangeStatus(order.id, nextStatus);
+                            }
+                          }}
                           className={`text-xs font-medium px-2.5 py-1.5 rounded-md border focus:outline-none ${
                             order.status === 'Selesai'
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-200 opacity-90 cursor-not-allowed'
@@ -314,13 +349,15 @@ export function OrdersView({
                 })}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Mobile List View */}
           <div className="md:hidden space-y-3">
             {filteredOrders.map((order) => {
               const sch = scheduleByOrderId.get(order.id);
-              const linkedRecipe = recipes.find((r) => r.id === order.recipeId);
+              const orderItems = getOrderItems(order);
+              const primaryRecipe = findRecipeForItem(orderItems[0], recipes);
               return (
                 <div
                   key={order.id}
@@ -351,14 +388,29 @@ export function OrdersView({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 text-sm py-2 border-y border-stone-100">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-start justify-between gap-3 text-sm py-2 border-y border-stone-100">
+                    <div className="flex items-start gap-2.5 min-w-0">
                       <CakeThumbnail
-                        cakeName={order.cakeName}
-                        category={linkedRecipe?.category}
-                        className="w-10 h-10 rounded-lg border border-stone-200"
+                        cakeName={orderItems[0]?.cakeName ?? order.cakeName}
+                        category={primaryRecipe?.category}
+                        className="w-10 h-10 rounded-lg border border-stone-200 shrink-0"
                       />
-                      <span className="font-medium text-stone-800 truncate">{order.cakeName}</span>
+                      <div className="min-w-0 space-y-0.5">
+                        {orderItems.length === 1 ? (
+                          <span className="font-medium text-stone-800 block truncate">
+                            {orderItems[0].cakeName}
+                          </span>
+                        ) : (
+                          orderItems.map((item) => (
+                            <div key={item.id} className="text-xs leading-snug">
+                              <span className="font-medium text-stone-800">{item.cakeName}</span>{' '}
+                              <span className="font-mono tabular-nums text-stone-500">
+                                ({item.quantity} pcs)
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
                     <span className="font-mono tabular-nums font-semibold text-stone-900 shrink-0">
                       {order.quantity} pcs
@@ -370,6 +422,8 @@ export function OrdersView({
                       <span className="text-xs text-indigo-700 font-mono tabular-nums">
                         Jadwal: {sch.startTime}–{sch.endTime}
                       </span>
+                    ) : order.status === 'Selesai' ? (
+                      <span className="text-xs text-stone-400">Tidak dijadwalkan</span>
                     ) : (
                       <button
                         type="button"
@@ -414,32 +468,38 @@ export function OrdersView({
       )}
 
       {/* Detail Order Modal (UC-03 Lihat Daftar Pesanan - Main Flow 4) */}
-      {selectedOrder && (
+      {selectedOrder && (() => {
+        const detailItems = getOrderItems(selectedOrder);
+        const firstRecipe = findRecipeForItem(detailItems[0], recipes);
+        return (
         <div
           className="fixed inset-0 z-50 bg-stone-950/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white w-full sm:max-w-md rounded-t-xl sm:rounded-xl border border-stone-200 p-5 space-y-4">
+          <div className="bg-white w-full sm:max-w-md rounded-t-xl sm:rounded-xl border border-stone-200 p-5 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-stone-200 pb-3">
               <div className="flex items-center gap-3 min-w-0">
                 <CakeThumbnail
-                  cakeName={selectedOrder.cakeName}
-                  category={recipes.find((r) => r.id === selectedOrder.recipeId)?.category}
-                  className="w-11 h-11 rounded-xl border border-stone-200"
+                  cakeName={detailItems[0]?.cakeName ?? selectedOrder.cakeName}
+                  category={firstRecipe?.category}
+                  className="w-11 h-11 rounded-xl border border-stone-200 shrink-0"
                 />
                 <div className="min-w-0">
                   <h3 className="text-base font-semibold text-stone-900 truncate">
                     Detail Pesanan
                   </h3>
                   <p className="text-xs text-stone-500 truncate">
-                    {selectedOrder.cakeName} · {selectedOrder.quantity} pcs
+                    {detailItems.length > 1
+                      ? `${detailItems.length} jenis kue · Total ${selectedOrder.quantity} pcs`
+                      : `${selectedOrder.cakeName} · ${selectedOrder.quantity} pcs`}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
+                aria-label="Tutup detail pesanan"
                 className="p-1.5 text-stone-500 hover:text-stone-900 rounded-lg cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -458,12 +518,48 @@ export function OrdersView({
                   <span>{selectedOrder.source}</span>
                 </dd>
               </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-stone-500">Jenis Kue</dt>
-                <dd className="font-medium text-stone-900 text-right">{selectedOrder.cakeName}</dd>
+              <div className="pt-2 border-t border-stone-100 space-y-1.5">
+                <dt className="text-stone-500 text-xs">Rincian Kue Dipesan</dt>
+                <dd className="space-y-1.5">
+                  {detailItems.map((item) => {
+                    const rec = findRecipeForItem(item, recipes);
+                    return (
+                      <div
+                        key={item.id}
+                        className="px-3 py-2 rounded-lg bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-stone-900 block truncate">
+                            {item.cakeName}
+                          </span>
+                          {!rec && (
+                            <span className="text-[11px] text-amber-700">Resep belum tersedia</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono tabular-nums font-semibold text-stone-900">
+                            {item.quantity} pcs
+                          </span>
+                          {rec && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedOrder(null);
+                                onOpenRecipe(rec.id);
+                              }}
+                              className="text-rose-700 hover:underline font-medium cursor-pointer"
+                            >
+                              Resep
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </dd>
               </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-stone-500">Jumlah</dt>
+              <div className="flex justify-between gap-4 pt-1">
+                <dt className="text-stone-500">Total Jumlah</dt>
                 <dd className="font-mono tabular-nums font-semibold text-stone-900 text-right">
                   {selectedOrder.quantity} pcs
                 </dd>
@@ -487,13 +583,12 @@ export function OrdersView({
             </dl>
 
             <div className="pt-3 border-t border-stone-200 flex flex-wrap gap-2 justify-end">
-              {selectedOrder.recipeId && (
+              {detailItems.length === 1 && firstRecipe && (
                 <button
                   type="button"
                   onClick={() => {
-                    const rid = selectedOrder.recipeId!;
                     setSelectedOrder(null);
-                    onOpenRecipe(rid);
+                    onOpenRecipe(firstRecipe.id);
                   }}
                   className="px-3.5 py-2 text-xs font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer"
                 >
@@ -517,8 +612,9 @@ export function OrdersView({
                 <button
                   type="button"
                   onClick={() => {
-                    onChangeStatus(selectedOrder.id, 'Selesai');
+                    const target = selectedOrder;
                     setSelectedOrder(null);
+                    setConfirmFinishOrder(target);
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg cursor-pointer"
                 >
@@ -526,6 +622,43 @@ export function OrdersView({
                   <span>Tandai Selesai</span>
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+        );
+      })()}
+
+      {/* Confirm Finish Order Dialog */}
+      {confirmFinishOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white w-full max-w-sm rounded-xl border border-stone-200 p-5 space-y-4">
+            <h3 className="text-base font-semibold text-stone-900">Tandai Pesanan Selesai?</h3>
+            <p className="text-sm text-stone-600">
+              Pesanan <span className="font-semibold text-stone-900">{confirmFinishOrder.cakeName}</span> ({confirmFinishOrder.quantity} pcs) milik{' '}
+              <span className="font-semibold text-stone-900">{confirmFinishOrder.customerName}</span> akan ditandai selesai dan tidak dapat diubah lagi.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmFinishOrder(null)}
+                className="px-4 py-2 text-sm font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeStatus(confirmFinishOrder.id, 'Selesai');
+                  setConfirmFinishOrder(null);
+                }}
+                className="px-4 py-2 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+              >
+                Ya, Tandai Selesai
+              </button>
             </div>
           </div>
         </div>
