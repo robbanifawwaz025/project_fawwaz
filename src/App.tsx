@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell } from './components/AppShell';
+import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { DashboardView } from './components/DashboardView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OrderFormModal } from './components/OrderFormModal';
@@ -29,9 +30,12 @@ function BakeryApp() {
     deleteSchedule,
     toggleIngredientChecked,
     resetShoppingChecks,
+    exportBackup,
+    restoreBackup,
   } = useBakeryStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>('ringkasan');
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -127,6 +131,7 @@ function BakeryApp() {
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       onQuickAddOrder={handleOpenAddOrder}
+      onOpenBackupModal={() => setBackupModalOpen(true)}
       unscheduledCount={unscheduledCount}
     >
       {activeTab === 'ringkasan' && (
@@ -214,6 +219,16 @@ function BakeryApp() {
         schedules={schedules}
         onClose={() => setScheduleModalOpen(false)}
         onSave={upsertSchedule}
+      />
+
+      <BackupRestoreModal
+        isOpen={backupModalOpen}
+        ordersCount={orders.length}
+        recipesCount={recipes.length}
+        schedulesCount={schedules.length}
+        onClose={() => setBackupModalOpen(false)}
+        onExportBackup={exportBackup}
+        onRestoreBackup={restoreBackup}
       />
     </AppShell>
   );

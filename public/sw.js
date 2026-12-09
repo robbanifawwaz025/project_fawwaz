@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dapur-bu-ratna-v1';
+const CACHE_NAME = 'dapur-bu-ratna-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -6,6 +6,11 @@ const APP_SHELL = [
   '/favicon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/src/assets/images/hero_dapur_kue_1795834051750.jpg',
+  '/src/assets/images/kue_pie_susu_1795834052347.jpg',
+  '/src/assets/images/kue_sus_pastel_1795834052656.jpg',
+  '/src/assets/images/kue_lumpur_bolu_1795834053732.jpg',
+  '/src/assets/images/kue_nastar_kering_1795834053827.jpg',
 ];
 
 self.addEventListener('install', (event) => {

@@ -17,6 +17,48 @@ interface BakeryStorageState {
   checkedIngredients: Record<string, boolean>;
 }
 
+export interface BakeryBackupFile {
+  app: 'dapur-bu-ratna';
+  version: number;
+  exportedAt: string;
+  data: BakeryStorageState;
+}
+
+export function parseBakeryBackupJson(rawText: string): BakeryBackupFile {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('Format file bukan JSON yang valid.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Isi file cadangan tidak valid.');
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const dataObj = (obj.data && typeof obj.data === 'object' ? obj.data : obj) as Partial<BakeryStorageState>;
+
+  if (!Array.isArray(dataObj.orders) || !Array.isArray(dataObj.recipes)) {
+    throw new Error('File cadangan tidak memiliki daftar pesanan atau resep yang sesuai.');
+  }
+
+  return {
+    app: 'dapur-bu-ratna',
+    version: typeof obj.version === 'number' ? obj.version : 2,
+    exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
+    data: {
+      orders: dataObj.orders.map((o) => normalizeOrder(o as Order)),
+      recipes: dataObj.recipes as Recipe[],
+      schedules: Array.isArray(dataObj.schedules) ? (dataObj.schedules as ProductionSchedule[]) : [],
+      checkedIngredients:
+        dataObj.checkedIngredients && typeof dataObj.checkedIngredients === 'object'
+          ? (dataObj.checkedIngredients as Record<string, boolean>)
+          : {},
+    },
+  };
+}
+
 function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
 }
@@ -314,6 +356,24 @@ export function useBakeryStore() {
     }));
   }, []);
 
+  const exportBackup = useCallback((): BakeryBackupFile => {
+    return {
+      app: 'dapur-bu-ratna',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: state,
+    };
+  }, [state]);
+
+  const restoreBackup = useCallback((backup: BakeryBackupFile) => {
+    setState({
+      orders: backup.data.orders.map(normalizeOrder),
+      recipes: backup.data.recipes,
+      schedules: backup.data.schedules,
+      checkedIngredients: backup.data.checkedIngredients,
+    });
+  }, []);
+
   return {
     orders: state.orders,
     recipes: state.recipes,
@@ -331,5 +391,7 @@ export function useBakeryStore() {
     deleteSchedule,
     toggleIngredientChecked,
     resetShoppingChecks,
+    exportBackup,
+    restoreBackup,
   };
 }

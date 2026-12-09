@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   CalendarClock,
   ChefHat,
   ClipboardList,
+  DatabaseBackup,
   Download,
   LayoutDashboard,
   Plus,
   Share,
   ShoppingBasket,
   Smartphone,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { usePwaInstall } from '../hooks/usePwaInstall';
@@ -19,6 +21,7 @@ interface AppShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onQuickAddOrder: () => void;
+  onOpenBackupModal: () => void;
   unscheduledCount: number;
   children: React.ReactNode;
 }
@@ -63,6 +66,7 @@ export function AppShell({
   activeTab,
   onSelectTab,
   onQuickAddOrder,
+  onOpenBackupModal,
   unscheduledCount,
   children,
 }: AppShellProps) {
@@ -76,6 +80,20 @@ export function AppShell({
     dismissBanner,
   } = usePwaInstall();
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => setIsOffline(false);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+    };
+  }, []);
 
   const handleInstallClick = async () => {
     if (canInstallPrompt) {
@@ -131,18 +149,26 @@ export function AppShell({
           })}
         </nav>
 
-        {!isInstalled && (
-          <div className="p-3 border-t border-stone-800">
+        <div className="p-3 border-t border-stone-800 space-y-2">
+          <button
+            type="button"
+            onClick={onOpenBackupModal}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-stone-800 hover:bg-stone-700 text-stone-200 transition-colors cursor-pointer"
+          >
+            <DatabaseBackup className="w-4 h-4 shrink-0 text-emerald-300" />
+            <span>Cadangkan / Pindah Data</span>
+          </button>
+          {!isInstalled && (
             <button
               type="button"
               onClick={handleInstallClick}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium bg-stone-800 hover:bg-stone-700 text-amber-200 transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-stone-800 hover:bg-stone-700 text-amber-200 transition-colors cursor-pointer"
             >
               <Smartphone className="w-4 h-4 shrink-0" />
               <span>Pasang Aplikasi di HP</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </aside>
 
       {/* Main Column (min-w-0 prevents flex overflow under sidebar at medium widths) */}
@@ -162,6 +188,15 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenBackupModal}
+              aria-label="Cadangkan atau pindah data"
+              title="Cadangkan / Pindah Data"
+              className="md:hidden inline-flex items-center justify-center p-2 text-stone-700 bg-stone-100 hover:bg-stone-200 border border-stone-200 rounded-lg transition-colors cursor-pointer shrink-0"
+            >
+              <DatabaseBackup className="w-4 h-4" />
+            </button>
             {!isInstalled && (
               <button
                 type="button"
@@ -183,6 +218,19 @@ export function AppShell({
             </button>
           </div>
         </header>
+
+        {/* Offline Mode Indicator */}
+        {isOffline && (
+          <div
+            role="status"
+            className="bg-amber-50 border-b border-amber-200 px-4 md:px-8 py-2 flex items-center gap-2 text-xs text-amber-950"
+          >
+            <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>Mode Offline:</strong> Tidak ada koneksi internet. Aplikasi tetap bisa dipakai dan data tersimpan aman di perangkat ini.
+            </span>
+          </div>
+        )}
 
         {/* Mobile PWA Install Banner */}
         {!isInstalled && !bannerDismissed && (canInstallPrompt || showIosHint) && (
